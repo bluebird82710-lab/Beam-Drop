@@ -1,0 +1,13 @@
+<resources>
+    <string name="app_name">BeamDrop</string>
+    <string name="notif_channel_transfer_name">Active File Transfers</string>
+    <string name="notif_channel_transfer_desc">Shows live progress for encrypted background file transfers</string>
+    <string name="action_pause">Pause</string>
+    <string name="action_resume">Resume</string>
+    <string name="action_cancel">Cancel</string>
+    <string name="cd_app_logo">BeamDrop encrypted transfer logo</string>
+    <string name="cd_hero_banner">Encrypted wireless transfer beacon illustration</string>
+    <string name="cd_empty_vault">Organized translucent file category folders illustration</string>
+    <string name="cd_qr_shield">Cryptographic pairing shield illustration</string>
+    <string name="cd_pairing_qr">QR code for zero-configuration encrypted Wi-Fi Direct pairing</string>
+</resources>
