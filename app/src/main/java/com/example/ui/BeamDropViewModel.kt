@@ -583,6 +583,33 @@ class BeamDropViewModel(application: Application) : AndroidViewModel(application
         _activeInterstitialAd.value = null
     }
 
+    fun completeOnboarding() {
+        viewModelScope.launch { preferences.setOnboardingCompleted(true) }
+    }
+
+    fun removeTrustedPeer(id: String) {
+        viewModelScope.launch {
+            repository.removeTrustedPeer(id)
+            _toastMessages.tryEmit("Removed trusted peer")
+        }
+    }
+
+    fun pairWithTrustedPeer(trusted: TrustedPeerEntity) {
+        val peer = DiscoveredPeer(
+            id = trusted.id,
+            name = trusted.displayName,
+            subtitle = "Trusted • ${trusted.lastIp}:${trusted.lastPort}",
+            address = trusted.lastIp,
+            ipAddress = trusted.lastIp,
+            port = trusted.lastPort,
+            transport = PeerTransport.QR_PAIRED,
+            fingerprint = trusted.fingerprint.takeIf { it.isNotBlank() },
+            isConnected = true
+        )
+        _selectedPeer.value = peer
+        _toastMessages.tryEmit("Selected trusted peer ${trusted.displayName}")
+    }
+
     fun showMessage(msg: String) {
         _toastMessages.tryEmit(msg)
     }

@@ -1,6 +1,6 @@
 {
   "name": "BeamDrop",
-  "description": "Encrypted local Wi-Fi Direct file sharing with QR pairing, drag-and-drop batch transfers, resume support, background sync, and automatic file categorization.",
+  "description": "Private, zero-cloud file sharing over Wi-Fi Direct and local Wi-Fi. Pair instantly with QR codes or radar discovery, send large files and installed apps in batches with ECDH P-256 + AES-256-GCM end-to-end encryption, SHA-256 verification, byte-level pause/resume, background foreground-service transfers, and automatic vault categorization.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

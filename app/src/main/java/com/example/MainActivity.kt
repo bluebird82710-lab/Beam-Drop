@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.HelpOutline
 import androidx.compose.material.icons.outlined.DarkMode
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.FolderCopy
@@ -72,6 +73,7 @@ import com.example.ads.AdPlacement
 import com.example.data.ThemeMode
 import com.example.ui.BeamDropViewModel
 import com.example.ui.components.AppPickerSheet
+import com.example.ui.components.HowItWorksSheet
 import com.example.ui.components.InterstitialAdDialog
 import com.example.ui.components.QrScannerDialog
 import com.example.ui.screens.ReceiveScreen
@@ -135,11 +137,14 @@ fun BeamDropApp(viewModel: BeamDropViewModel = viewModel()) {
         val allTransfers by viewModel.allTransfers.collectAsStateWithLifecycle()
         val vaultFiles by viewModel.vaultFiles.collectAsStateWithLifecycle()
         val vaultUiState by viewModel.vaultUiState.collectAsStateWithLifecycle()
+        val trustedPeers by viewModel.trustedPeers.collectAsStateWithLifecycle()
 
         var currentTab by remember { mutableStateOf(BeamDropTab.SEND) }
         var showAppPicker by remember { mutableStateOf(false) }
         var showQrScanner by remember { mutableStateOf(false) }
         var showSettings by remember { mutableStateOf(false) }
+        var showHowItWorks by remember { mutableStateOf(false) }
+        var dismissedFirstRun by remember { mutableStateOf(false) }
 
         val snackbarHostState = remember { SnackbarHostState() }
 
@@ -251,6 +256,15 @@ fun BeamDropApp(viewModel: BeamDropViewModel = viewModel()) {
                                 }
                             },
                             actions = {
+                                IconButton(
+                                    onClick = { showHowItWorks = true },
+                                    modifier = Modifier.testTag("open_help_button")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Outlined.HelpOutline,
+                                        contentDescription = "How BeamDrop works"
+                                    )
+                                }
                                 IconButton(
                                     onClick = { viewModel.cycleThemeDarkLight() },
                                     modifier = Modifier.testTag("toggle_theme_button")
@@ -429,6 +443,7 @@ fun BeamDropApp(viewModel: BeamDropViewModel = viewModel()) {
             SettingsSheet(
                 settings = settings,
                 fingerprint = fingerprint,
+                trustedPeers = trustedPeers,
                 onThemeModeChange = viewModel::setThemeMode,
                 onDeviceNameChange = viewModel::setDeviceName,
                 onChunkSizeChange = viewModel::setChunkSizeKb,
@@ -436,7 +451,25 @@ fun BeamDropApp(viewModel: BeamDropViewModel = viewModel()) {
                 onAutoResumeChange = viewModel::setAutoResume,
                 onAlwaysVerifySasChange = viewModel::setAlwaysVerifySas,
                 onRotateKeys = viewModel::rotateIdentityKeyPair,
+                onSelectTrustedPeer = { peer ->
+                    viewModel.pairWithTrustedPeer(peer)
+                    currentTab = BeamDropTab.SEND
+                },
+                onRemoveTrustedPeer = viewModel::removeTrustedPeer,
+                onOpenHowItWorks = { showHowItWorks = true },
                 onDismiss = { showSettings = false }
+            )
+        }
+
+        val showOnboardingNow = showHowItWorks || (!settings.hasCompletedOnboarding && !dismissedFirstRun)
+        if (showOnboardingNow) {
+            HowItWorksSheet(
+                isFirstRun = !settings.hasCompletedOnboarding,
+                onDone = {
+                    showHowItWorks = false
+                    dismissedFirstRun = true
+                    viewModel.completeOnboarding()
+                }
             )
         }
 

@@ -31,7 +31,8 @@ data class UserSettings(
     val autoAcceptQrPeers: Boolean = true,
     val autoResumeInterrupted: Boolean = true,
     val alwaysVerifySas: Boolean = false,
-    val adImpressionsCount: Int = 0
+    val adImpressionsCount: Int = 0,
+    val hasCompletedOnboarding: Boolean = false
 )
 
 fun defaultDeviceName(): String {
@@ -53,6 +54,7 @@ class AppPreferences(private val context: Context) {
         val AUTO_RESUME = booleanPreferencesKey("auto_resume")
         val ALWAYS_VERIFY_SAS = booleanPreferencesKey("always_verify_sas")
         val AD_IMPRESSIONS = intPreferencesKey("ad_impressions")
+        val ONBOARDING_DONE = booleanPreferencesKey("onboarding_done")
     }
 
     val settings: Flow<UserSettings> = context.dataStore.data.map { prefs ->
@@ -63,7 +65,8 @@ class AppPreferences(private val context: Context) {
             autoAcceptQrPeers = prefs[Keys.AUTO_ACCEPT_QR] ?: true,
             autoResumeInterrupted = prefs[Keys.AUTO_RESUME] ?: true,
             alwaysVerifySas = prefs[Keys.ALWAYS_VERIFY_SAS] ?: false,
-            adImpressionsCount = prefs[Keys.AD_IMPRESSIONS] ?: 0
+            adImpressionsCount = prefs[Keys.AD_IMPRESSIONS] ?: 0,
+            hasCompletedOnboarding = prefs[Keys.ONBOARDING_DONE] ?: false
         )
     }
 
@@ -96,5 +99,9 @@ class AppPreferences(private val context: Context) {
         context.dataStore.edit { prefs ->
             prefs[Keys.AD_IMPRESSIONS] = (prefs[Keys.AD_IMPRESSIONS] ?: 0) + 1
         }
+    }
+
+    suspend fun setOnboardingCompleted(completed: Boolean) {
+        context.dataStore.edit { it[Keys.ONBOARDING_DONE] = completed }
     }
 }
