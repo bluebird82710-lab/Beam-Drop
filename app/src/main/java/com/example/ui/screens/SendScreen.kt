@@ -106,6 +106,7 @@ fun SendScreen(
     onOpenQrScanner: () -> Unit,
     onManualPair: (ip: String, port: String, label: String) -> Unit,
     onSendNow: () -> Unit,
+    onOpenPcShare: () -> Unit,
     onAdClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -430,6 +431,23 @@ fun SendScreen(
                                         "Select a Device Below to Send"
                                     }
                                 )
+                            }
+
+                            OutlinedButton(
+                                onClick = onOpenPcShare,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(48.dp)
+                                    .testTag("send_to_windows_pc_button"),
+                                shape = MaterialTheme.shapes.medium
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Lan,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text("Send to Windows PC / Laptop (Browser)")
                             }
                         }
                     }

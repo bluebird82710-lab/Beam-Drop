@@ -27,12 +27,14 @@ import androidx.compose.material.icons.automirrored.outlined.HelpOutline
 import androidx.compose.material.icons.outlined.DarkMode
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.FolderCopy
+import androidx.compose.material.icons.outlined.LaptopWindows
 import androidx.compose.material.icons.outlined.LightMode
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.SwapVert
 import androidx.compose.material.icons.outlined.Upload
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.FolderCopy
+import androidx.compose.material.icons.rounded.LaptopWindows
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.SwapVert
 import androidx.compose.material.icons.rounded.Upload
@@ -76,6 +78,7 @@ import com.example.ui.components.AppPickerSheet
 import com.example.ui.components.HowItWorksSheet
 import com.example.ui.components.InterstitialAdDialog
 import com.example.ui.components.QrScannerDialog
+import com.example.ui.screens.PcShareScreen
 import com.example.ui.screens.ReceiveScreen
 import com.example.ui.screens.SendScreen
 import com.example.ui.screens.SettingsSheet
@@ -90,8 +93,9 @@ enum class BeamDropTab(
     val selectedIcon: ImageVector,
     val unselectedIcon: ImageVector
 ) {
-    SEND("send", "Transfer", Icons.Rounded.Upload, Icons.Outlined.Upload),
+    SEND("send", "Send", Icons.Rounded.Upload, Icons.Outlined.Upload),
     RECEIVE("receive", "Receive", Icons.Rounded.Download, Icons.Outlined.Download),
+    PC_WEB("pc_web", "PC Web", Icons.Rounded.LaptopWindows, Icons.Outlined.LaptopWindows),
     TRANSFERS("transfers", "Queue", Icons.Rounded.SwapVert, Icons.Outlined.SwapVert),
     VAULT("vault", "Vault", Icons.Rounded.FolderCopy, Icons.Outlined.FolderCopy)
 }
@@ -138,6 +142,15 @@ fun BeamDropApp(viewModel: BeamDropViewModel = viewModel()) {
         val vaultFiles by viewModel.vaultFiles.collectAsStateWithLifecycle()
         val vaultUiState by viewModel.vaultUiState.collectAsStateWithLifecycle()
         val trustedPeers by viewModel.trustedPeers.collectAsStateWithLifecycle()
+        val isPcShareActive by viewModel.isPcShareActive.collectAsStateWithLifecycle()
+        val pcPortalUrl by viewModel.pcPortalUrl.collectAsStateWithLifecycle()
+        val pcShareStatus by viewModel.pcShareStatus.collectAsStateWithLifecycle()
+        val connectedPcClients by viewModel.connectedPcClients.collectAsStateWithLifecycle()
+        val activeRelays by viewModel.activeRelays.collectAsStateWithLifecycle()
+        val liveSpeedTest by viewModel.liveSpeedTest.collectAsStateWithLifecycle()
+        val speedTestHistory by viewModel.speedTestHistory.collectAsStateWithLifecycle()
+        val pcQrBitmap by viewModel.pcQrBitmap.collectAsStateWithLifecycle()
+        val webSharedFiles by viewModel.webSharedFiles.collectAsStateWithLifecycle()
 
         var currentTab by remember { mutableStateOf(BeamDropTab.SEND) }
         var showAppPicker by remember { mutableStateOf(false) }
@@ -348,6 +361,10 @@ fun BeamDropApp(viewModel: BeamDropViewModel = viewModel()) {
                                     currentTab = BeamDropTab.TRANSFERS
                                 }
                             },
+                            onOpenPcShare = {
+                                currentTab = BeamDropTab.PC_WEB
+                                if (!isPcShareActive) viewModel.startPcShare()
+                            },
                             onAdClick = {
                                 viewModel.showMessage("Sponsored ad (AdMob live unit)")
                             },
@@ -381,6 +398,37 @@ fun BeamDropApp(viewModel: BeamDropViewModel = viewModel()) {
                             onAdClick = {
                                 viewModel.showMessage("Sponsored ad (AdMob live unit)")
                             },
+                            modifier = contentModifier
+                        )
+
+                        BeamDropTab.PC_WEB -> PcShareScreen(
+                            isRunning = isPcShareActive,
+                            portalUrl = pcPortalUrl,
+                            statusMessage = pcShareStatus,
+                            connectedPcs = connectedPcClients,
+                            activeRelays = activeRelays,
+                            liveSpeedTest = liveSpeedTest,
+                            speedHistory = speedTestHistory,
+                            qrBitmap = pcQrBitmap,
+                            sharedFiles = webSharedFiles,
+                            onToggleServer = {
+                                if (!isPcShareActive && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                    val notifGranted = ContextCompat.checkSelfPermission(
+                                        context,
+                                        Manifest.permission.POST_NOTIFICATIONS
+                                    ) == PackageManager.PERMISSION_GRANTED
+                                    if (!notifGranted) {
+                                        permissionLauncher.launch(arrayOf(Manifest.permission.POST_NOTIFICATIONS))
+                                    }
+                                }
+                                viewModel.togglePcShare()
+                            },
+                            onRegenerateLink = viewModel::regeneratePcShareLink,
+                            onCancelRelay = viewModel::cancelDirectRelay,
+                            onClearSpeedHistory = viewModel::clearSpeedTestHistory,
+                            onStageUris = viewModel::stageUris,
+                            onRemoveStaged = viewModel::removeStagedFile,
+                            onShowMessage = viewModel::showMessage,
                             modifier = contentModifier
                         )
 

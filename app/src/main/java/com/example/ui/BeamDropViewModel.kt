@@ -16,14 +16,20 @@ import com.example.data.TransferRecordEntity
 import com.example.data.TransferRepository
 import com.example.data.TrustedPeerEntity
 import com.example.data.UserSettings
+import com.example.transfer.ConnectedPcClient
+import com.example.transfer.DirectRelayInfo
 import com.example.transfer.DiscoveredPeer
+import com.example.transfer.LiveSpeedTestSample
 import com.example.transfer.OutgoingFileItem
 import com.example.transfer.PairingPayload
 import com.example.transfer.PeerTransport
 import com.example.transfer.QrPairingManager
 import com.example.transfer.SocketTransferEngine
+import com.example.transfer.SpeedTestRecord
 import com.example.transfer.TransferForegroundService
 import com.example.transfer.TransferProtocol
+import com.example.transfer.WebDropServer
+import com.example.transfer.WebSharedFile
 import com.example.transfer.WifiDirectManager
 import com.example.util.AppShareHelper
 import com.example.util.FileCategory
@@ -39,6 +45,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -137,15 +144,82 @@ class BeamDropViewModel(application: Application) : AndroidViewModel(application
     private val _toastMessages = MutableSharedFlow<String>(extraBufferCapacity = 8)
     val toastMessages: SharedFlow<String> = _toastMessages.asSharedFlow()
 
+    private val _isPcShareActive = MutableStateFlow(false)
+    val isPcShareActive: StateFlow<Boolean> = _isPcShareActive.asStateFlow()
+
+    private val _pcPortalUrl = MutableStateFlow("")
+    val pcPortalUrl: StateFlow<String> = _pcPortalUrl.asStateFlow()
+
+    private val _pcShareStatus = MutableStateFlow("Tap Start PC Hub to share files between Windows PCs and your phone")
+    val pcShareStatus: StateFlow<String> = _pcShareStatus.asStateFlow()
+
+    private val _connectedPcClients = MutableStateFlow<List<ConnectedPcClient>>(emptyList())
+    val connectedPcClients: StateFlow<List<ConnectedPcClient>> = _connectedPcClients.asStateFlow()
+
+    private val _pcQrBitmap = MutableStateFlow<Bitmap?>(null)
+    val pcQrBitmap: StateFlow<Bitmap?> = _pcQrBitmap.asStateFlow()
+
+    private val _liveSpeedTest = MutableStateFlow<LiveSpeedTestSample?>(null)
+    val liveSpeedTest: StateFlow<LiveSpeedTestSample?> = _liveSpeedTest.asStateFlow()
+
+    private val _speedTestHistory = MutableStateFlow<List<SpeedTestRecord>>(emptyList())
+    val speedTestHistory: StateFlow<List<SpeedTestRecord>> = _speedTestHistory.asStateFlow()
+
+    private val _activeRelays = MutableStateFlow<List<DirectRelayInfo>>(emptyList())
+    val activeRelays: StateFlow<List<DirectRelayInfo>> = _activeRelays.asStateFlow()
+
+    val webSharedFiles: StateFlow<List<WebSharedFile>> = combine(
+        stagedFiles,
+        vaultFiles
+    ) { staged, vault ->
+        val stagedItems = staged.map {
+            WebSharedFile(
+                id = it.id,
+                name = it.displayName,
+                mimeType = it.mimeType,
+                sizeBytes = it.sizeBytes,
+                category = it.category,
+                sourceLabel = "Queued",
+                uri = it.uri
+            )
+        }
+        val vaultItems = vault.mapNotNull { rec ->
+            val path = rec.localPath ?: return@mapNotNull null
+            val f = File(path)
+            if (!f.exists() || !f.canRead()) return@mapNotNull null
+            WebSharedFile(
+                id = "vault_${rec.id}",
+                name = rec.fileName,
+                mimeType = rec.mimeType,
+                sizeBytes = rec.totalBytes,
+                category = FileCategory.fromId(rec.categoryId),
+                sourceLabel = if (rec.peerFingerprint == "LAN-PC") rec.peerName else "Vault",
+                localFile = f
+            )
+        }
+        stagedItems + vaultItems
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.Eagerly,
+        initialValue = emptyList()
+    )
+
     private val pausedTransferIds = ConcurrentHashMap.newKeySet<String>()
     private val cancelledTransferIds = ConcurrentHashMap.newKeySet<String>()
     private var serverJob: Job? = null
     private var sendJob: Job? = null
+    private var webServerJob: Job? = null
 
     private val transferEngine = SocketTransferEngine(
         context = appContext,
         identityProvider = { identityKeyPair },
         deviceNameProvider = { settings.value.deviceName }
+    )
+
+    private val webDropServer = WebDropServer(
+        context = appContext,
+        deviceNameProvider = { settings.value.deviceName },
+        sharedFilesProvider = { webSharedFiles.value }
     )
 
     init {
@@ -156,10 +230,116 @@ class BeamDropViewModel(application: Application) : AndroidViewModel(application
     override fun onCleared() {
         serverJob?.cancel()
         sendJob?.cancel()
+        webServerJob?.cancel()
         transferEngine.stopServer()
+        webDropServer.stop()
         wifiDirectManager.stop()
         TransferForegroundService.stop(appContext)
         super.onCleared()
+    }
+
+    fun togglePcShare() {
+        if (_isPcShareActive.value) stopPcShare() else startPcShare()
+    }
+
+    fun startPcShare() {
+        if (webDropServer.isRunning()) return
+        webServerJob = viewModelScope.launch {
+            webDropServer.start(
+                onStateChanged = { running, url, message ->
+                    _isPcShareActive.value = running
+                    _pcPortalUrl.value = url
+                    _pcShareStatus.value = message
+                    if (running && url.isNotBlank()) {
+                        viewModelScope.launch(Dispatchers.Default) {
+                            _pcQrBitmap.value = QrPairingManager.generateQrBitmap(url, 480)
+                        }
+                        TransferForegroundService.updateProgress(
+                            appContext,
+                            title = "BeamDrop PC-to-PC Hub active",
+                            subtitle = url,
+                            progressPercent = 0,
+                            indeterminate = true
+                        )
+                    } else {
+                        _pcQrBitmap.value = null
+                        TransferForegroundService.stop(appContext)
+                    }
+                },
+                onPeersUpdated = { peers ->
+                    _connectedPcClients.value = peers
+                },
+                onUploadProgress = { event ->
+                    repository.applyProgressEvent(event, direction = "RECEIVE")
+                    if (event.status == "COMPLETED") {
+                        _toastMessages.tryEmit("Shared ${event.fileName} from ${event.peerName} → Vault & other PCs")
+                    }
+                },
+                onDownloadCompleted = { fileName, clientLabel ->
+                    _toastMessages.tryEmit("Sent $fileName to $clientLabel")
+                },
+                onSpeedProgress = { sample ->
+                    _liveSpeedTest.value = sample
+                },
+                onSpeedHistoryUpdated = { history ->
+                    _speedTestHistory.value = history
+                    history.firstOrNull()?.let { latest ->
+                        _toastMessages.tryEmit(
+                            "Speed test (${latest.peerName}): ↓ ${"%.1f".format(latest.downloadMbps)} • ↑ ${"%.1f".format(latest.uploadMbps)} Mbps"
+                        )
+                    }
+                },
+                onRelaysUpdated = { relays ->
+                    _activeRelays.value = relays
+                },
+                onRelayCompleted = { info ->
+                    _toastMessages.tryEmit(
+                        "Relayed ${info.fileName} (${FileCategorizer.formatBytes(info.totalBytes)}) directly: ${info.senderName} → ${info.receiverName ?: "PC"} (0 B stored)"
+                    )
+                }
+            )
+        }
+    }
+
+    fun stopPcShare() {
+        webServerJob?.cancel()
+        webDropServer.stop()
+        _isPcShareActive.value = false
+        _pcPortalUrl.value = ""
+        _pcQrBitmap.value = null
+        _connectedPcClients.value = emptyList()
+        _liveSpeedTest.value = null
+        _activeRelays.value = emptyList()
+        _pcShareStatus.value = "PC Web Hub stopped"
+        TransferForegroundService.stop(appContext)
+    }
+
+    fun regeneratePcShareLink() {
+        webDropServer.regenerateToken()
+        _connectedPcClients.value = emptyList()
+        _liveSpeedTest.value = null
+        _speedTestHistory.value = emptyList()
+        _activeRelays.value = emptyList()
+        if (_isPcShareActive.value) {
+            val url = webDropServer.getPortalUrl()
+            _pcPortalUrl.value = url
+            viewModelScope.launch(Dispatchers.Default) {
+                _pcQrBitmap.value = QrPairingManager.generateQrBitmap(url, 480)
+            }
+            _toastMessages.tryEmit("Generated a fresh private PC Hub link")
+        }
+    }
+
+    fun clearSpeedTestHistory() {
+        webDropServer.clearSpeedHistory()
+        _speedTestHistory.value = emptyList()
+        _toastMessages.tryEmit("Cleared speed test history")
+    }
+
+    fun cancelDirectRelay(id: String) {
+        if (webDropServer.cancelRelay(id)) {
+            _toastMessages.tryEmit("Cancelled direct PC-to-PC relay")
+        }
     }
 
     fun startPeerDiscovery() {

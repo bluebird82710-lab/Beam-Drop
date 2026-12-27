@@ -1,6 +1,6 @@
 {
   "name": "BeamDrop",
-  "description": "Private, zero-cloud file sharing over Wi-Fi Direct and local Wi-Fi. Pair instantly with QR codes or radar discovery, send large files and installed apps in batches with ECDH P-256 + AES-256-GCM end-to-end encryption, SHA-256 verification, byte-level pause/resume, background foreground-service transfers, and automatic vault categorization.",
+  "description": "Private, zero-cloud file sharing between Android phones and multiple Windows PCs/laptops over Wi-Fi Direct and local Wi-Fi. Pair Android devices with QR codes or radar, run a token-locked Multi-PC Web Hub so Windows browsers can share files (with resume downloads) and quick text/links with each other and your phone, protect transfers with ECDH P-256 + AES-256-GCM encryption and SHA-256 checks, and auto-sort files into a local vault.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

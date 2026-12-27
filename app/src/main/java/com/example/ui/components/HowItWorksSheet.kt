@@ -19,6 +19,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AdsClick
 import androidx.compose.material.icons.outlined.FolderCopy
+import androidx.compose.material.icons.outlined.LaptopWindows
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.QrCode2
 import androidx.compose.material.icons.outlined.Sync
@@ -133,6 +134,14 @@ fun HowItWorksSheet(
                 accent = MaterialTheme.colorScheme.secondary,
                 title = "Auto-Sorted Local Vault",
                 body = "Completed files are sanitized against unsafe paths and automatically organized into Photos, Videos, Audio, Documents, Apps & APKs, and Archives & Other inside the Vault tab. Open or share them safely via FileProvider."
+            )
+
+            GuideStepCard(
+                step = "5",
+                icon = Icons.Outlined.LaptopWindows,
+                accent = MaterialTheme.colorScheme.primary,
+                title = "Share Between Phone & Windows PCs (100 GB+)",
+                body = "Open PC Web and tap Start PC Hub to share a token-locked URL with one or more Windows PCs (zero install). Stream files 100 GB+ (up to 1 TB) directly between PCs through phone RAM with zero phone storage used, auto-resume interrupted chunks, exchange quick text/links, and run a live Wi-Fi speed test."
             )
 
             HorizontalDivider(color = semantic.subtleBorder)

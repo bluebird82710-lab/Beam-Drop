@@ -110,11 +110,13 @@ object AdMobController {
         scope.launch {
             runCatching {
                 MobileAds.initialize(appContext) {
-                    _status.value = _status.value.copy(
-                        sdkInitialized = true,
-                        statusText = "AdMob SDK Ready (Live IDs)"
-                    )
-                    preloadAll(appContext)
+                    scope.launch(Dispatchers.Main) {
+                        _status.value = _status.value.copy(
+                            sdkInitialized = true,
+                            statusText = "AdMob SDK Ready (Live IDs)"
+                        )
+                        preloadAll(appContext)
+                    }
                 }
             }.onFailure { err ->
                 _status.value = AdMobStatus(
@@ -134,38 +136,40 @@ object AdMobController {
     }
 
     fun preloadInterstitial(context: Context, placement: AdPlacement) {
-        if (interstitials[placement] != null || loadingPlacements.contains(placement)) return
-        loadingPlacements.add(placement)
         val appContext = context.applicationContext
-        runCatching {
-            val request = AdRequest.Builder().build()
-            InterstitialAd.load(
-                appContext,
-                placement.interstitialUnitId,
-                request,
-                object : InterstitialAdLoadCallback() {
-                    override fun onAdLoaded(ad: InterstitialAd) {
-                        loadingPlacements.remove(placement)
-                        interstitials[placement] = ad
-                        _status.value = _status.value.copy(
-                            sdkInitialized = true,
-                            statusText = "AdMob Live • Ads Ready",
-                            interstitialLoadedCount = interstitials.values.count { it != null }
-                        )
-                    }
+        scope.launch(Dispatchers.Main) {
+            if (interstitials[placement] != null || loadingPlacements.contains(placement)) return@launch
+            loadingPlacements.add(placement)
+            runCatching {
+                val request = AdRequest.Builder().build()
+                InterstitialAd.load(
+                    appContext,
+                    placement.interstitialUnitId,
+                    request,
+                    object : InterstitialAdLoadCallback() {
+                        override fun onAdLoaded(ad: InterstitialAd) {
+                            loadingPlacements.remove(placement)
+                            interstitials[placement] = ad
+                            _status.value = _status.value.copy(
+                                sdkInitialized = true,
+                                statusText = "AdMob Live • Ads Ready",
+                                interstitialLoadedCount = interstitials.values.count { it != null }
+                            )
+                        }
 
-                    override fun onAdFailedToLoad(error: LoadAdError) {
-                        loadingPlacements.remove(placement)
-                        interstitials[placement] = null
-                        _status.value = _status.value.copy(
-                            statusText = "AdMob Fallback (${error.code}: no fill)",
-                            interstitialLoadedCount = interstitials.values.count { it != null }
-                        )
+                        override fun onAdFailedToLoad(error: LoadAdError) {
+                            loadingPlacements.remove(placement)
+                            interstitials[placement] = null
+                            _status.value = _status.value.copy(
+                                statusText = "AdMob Fallback (${error.code}: no fill)",
+                                interstitialLoadedCount = interstitials.values.count { it != null }
+                            )
+                        }
                     }
-                }
-            )
-        }.onFailure {
-            loadingPlacements.remove(placement)
+                )
+            }.onFailure {
+                loadingPlacements.remove(placement)
+            }
         }
     }
 
